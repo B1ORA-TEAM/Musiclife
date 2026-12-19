@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Akorları</title>
+<style>
+  :root{--bg:#0b0a09;--panel:#14110d;--amber:#f5a524;--amber-dim:#5a4311;--pink:#e0307a;--ink:#f3e6cf}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  video{transform:scaleX(-1);filter:brightness(.75) saturate(.9)}
+  canvas#fx{pointer-events:none}
+  .ui{position:absolute;left:16px;top:16px;display:flex;flex-direction:column;gap:12px;z-index:5;align-items:flex-start}
+  .row{display:flex;gap:8px}
+  select,button{font:inherit;font-size:16px;color:var(--amber);background:var(--panel);border:2px solid transparent;border-radius:4px;padding:8px 12px;cursor:pointer}
+  select:focus-visible,button:focus-visible{outline:2px solid #4b8dff;outline-offset:1px}
+  select:hover,button:hover{border-color:var(--amber-dim)}
+  #chord{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-weight:700;font-size:clamp(48px,11vw,110px);color:var(--amber);text-shadow:0 2px 24px rgba(0,0,0,.8);z-index:4;pointer-events:none;line-height:1}
+  #meter{position:absolute;right:16px;top:16px;width:120px;display:flex;flex-direction:column;gap:5px;z-index:4}
+  #meter i{display:block;height:11px;background:#2a2723;opacity:.8}
+  #meter i.on{background:var(--amber);opacity:1}
+  #start{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(11,10,9,.92);text-align:center;padding:24px}
+  #start div{max-width:460px}
+  #start h1{font-size:28px;margin:0 0 12px;color:var(--amber)}
+  #start p{line-height:1.55;margin:0 0 20px}
+  #start button{background:var(--amber);color:#1a1205;font-weight:700;font-size:18px;padding:12px 26px}
+  #msg{margin-top:14px;color:#ff8a8a;min-height:1.4em}
+  #guide{position:absolute;left:16px;top:150px;z-index:6;width:min(380px,calc(100% - 32px));background:rgba(20,17,13,.96);border:1px solid var(--amber-dim);border-radius:6px;padding:16px 18px;font-size:14px;line-height:1.55;display:none;max-height:calc(100% - 180px);overflow:auto}
+  #guide.show{display:block}
+  #guide h2{margin:0 0 8px;font-size:16px;color:var(--amber)}
+  #guide ul{margin:0 0 10px;padding-left:18px}
+  #guide b{color:var(--amber)}
+  #keys{position:absolute;right:16px;bottom:16px;z-index:5;font-size:12px;color:#a39880;text-align:right}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted></video>
+  <canvas id="fx"></canvas>
+</div>
+
+<div class="ui">
+  <div class="row">
+    <select id="key" aria-label="Ton"></select>
+    <select id="mode" aria-label="Gam"><option value="major">Majör</option><option value="minor">Minör</option></select>
+  </div>
+  <select id="sound" aria-label="Ses">
+    <option value="warm">Warm Synth</option>
+    <option value="keys">Soft Keys</option>
+    <option value="pad">Dream Pad</option>
+    <option value="pluck">Pluck</option>
+  </select>
+  <button id="guideBtn" type="button">Open Guide</button>
+</div>
+
+<div id="guide" role="dialog" aria-label="Rehber">
+  <h2>Nasıl çalınır?</h2>
+  <p><b>Ekranda solda duran el</b> akoru seçer, <b>sağdaki el</b> akorun rengini değiştirir. Tek el gösterirsen sadece akor seçer.</p>
+  <ul>
+    <li>Sol el 1–5 parmak: <b>I, II, III, IV, V</b>. derece</li>
+    <li>Sol el yumruk: ses kesilir</li>
+    <li>Sağ el 1 parmak: üçlü akor</li>
+    <li>Sağ el 2 parmak: 7'li akor</li>
+    <li>Sağ el 3 parmak: add9 (renkli)</li>
+    <li>Sağ el 4 parmak: VI. ve VII. dereceler (parmak sayısı + 5, yani 1→VI, 2→VII)</li>
+    <li>Sağ el 5 parmak: bir oktav yukarı</li>
+    <li>Sağ elin yüksekliği: parlaklık (filtre)</li>
+  </ul>
+  <p>Kamera yoksa klavyeden <b>1–7</b> tuşlarıyla akor, <b>Q W E</b> ile üçlü / 7'li / add9 seç.</p>
+</div>
+
+<div id="meter" aria-hidden="true"></div>
+<div id="chord" aria-live="polite">–</div>
+<div id="keys">klavye: 1–7 akor · Q/W/E tür</div>
+
+<div id="start">
+  <div>
+    <h1>El Akorları</h1>
+    <p>Kameranı aç, ellerini göster. Parmak sayına göre akorlar çalar. Görüntü cihazından çıkmaz, her şey tarayıcında işlenir.</p>
+    <button id="go" type="button">Kamerayı başlat</button>
+    <div id="msg"></div>
+    <p style="margin-top:18px"><button id="noCam" type="button" style="background:transparent;color:#a39880;font-size:13px;border:1px solid var(--amber-dim)">Kamerasız dene (klavye)</button></p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script>
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SCALES={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
+const $=id=>document.getElementById(id);
+const keySel=$('key');
+NOTES.forEach((n,i)=>{const o=document.createElement('option');o.value=i;o.textContent=n;keySel.appendChild(o)});
+keySel.value=11; // B
+
+/* ---------- müzik teorisi ---------- */
+function scaleNote(root,mode,deg){ // deg 0.. (oktav aşar)
+  const s=SCALES[mode];return root+s[deg%7]+12*Math.floor(deg/7);
+}
+function buildChord(root,mode,deg,kind){
+  const r=scaleNote(root,mode,deg),t=scaleNote(root,mode,deg+2),f=scaleNote(root,mode,deg+4),sv=scaleNote(root,mode,deg+6);
+  const notes=[r,t,f];let name=NOTES[r%12],third=t-r,fifth=f-r;
+  if(fifth===6&&third===3)name+='dim';else if(third===3)name+='m';
+  if(kind==='7'){notes.push(sv);const sev=sv-r;
+    name+= sev===11?'maj7':(sev===10?'7':'7'); if(third===3&&sev===10)name=name.replace('m7','m7');
+  }
+  if(kind==='9'){notes.push(scaleNote(root,mode,deg+8));name+='add9'}
+  return {name,notes};
+}
+
+/* ---------- ses ---------- */
+let ac,master,filt,analyser,voices=[],curKey=null;
+function initAudio(){
+  if(ac)return;
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  master=ac.createGain();master.gain.value=.55;
+  filt=ac.createBiquadFilter();filt.type='lowpass';filt.frequency.value=2200;filt.Q.value=.8;
+  analyser=ac.createAnalyser();analyser.fftSize=1024;
+  const rev=ac.createConvolver();rev.buffer=impulse(1.8,2.6);
+  const wet=ac.createGain();wet.gain.value=.22;
+  filt.connect(master);filt.connect(rev);rev.connect(wet);wet.connect(master);
+  master.connect(analyser);analyser.connect(ac.destination);
+}
+function impulse(sec,decay){
+  const n=ac.sampleRate*sec,b=ac.createBuffer(2,n,ac.sampleRate);
+  for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,decay)}
+  return b;
+}
+const PRESETS={
+  warm:{types:['sawtooth','square'],detune:[-7,7],a:.04,d:.3,s:.55,r:.5,gain:.09},
+  keys:{types:['triangle','sine'],detune:[-3,3],a:.006,d:.9,s:.18,r:.6,gain:.16},
+  pad:{types:['sine','triangle'],detune:[-12,12],a:.5,d:.6,s:.8,r:1.4,gain:.12},
+  pluck:{types:['sawtooth','triangle'],detune:[-4,4],a:.002,d:.35,s:.0,r:.25,gain:.12}
+};
+function startChord(notes,octaveUp){
+  stopChord();
+  const p=PRESETS[$('sound').value],t=ac.currentTime,list=[];
+  notes.forEach((n,i)=>{
+    const midi=48+n+(octaveUp?12:0)-(i===0?12:0); // kök bas notası da çalar
+    const f=440*Math.pow(2,(midi-69)/12);
+    const g=ac.createGain();g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(p.gain,t+p.a);
+    g.gain.linearRampToValueAtTime(Math.max(p.s*p.gain,.0001),t+p.a+p.d);
+    g.connect(filt);
+    const oscs=p.types.map((ty,k)=>{const o=ac.createOscillator();o.type=ty;o.frequency.value=f;o.detune.value=p.detune[k];o.connect(g);o.start(t);return o});
+    list.push({g,oscs,r:p.r});
+  });
+  voices=list;
+}
+function stopChord(){
+  if(!ac)return;const t=ac.currentTime;
+  voices.forEach(v=>{
+    v.g.gain.cancelScheduledValues(t);v.g.gain.setValueAtTime(v.g.gain.value,t);
+    v.g.gain.linearRampToValueAtTime(0,t+v.r);
+    v.oscs.forEach(o=>o.stop(t+v.r+.05));
+  });
+  voices=[];
+}
+
+/* ---------- durum ---------- */
+const state={deg:-1,kind:'3',oct:false,bright:.5};
+function applyState(){
+  const k=[state.deg,state.kind,state.oct,keySel.value,$('mode').value].join('|');
+  if(k===curKey)return;curKey=k;
+  if(state.deg<0){stopChord();$('chord').textContent='–';return}
+  const c=buildChord(+keySel.value,$('mode').value,state.deg,state.kind);
+  $('chord').textContent=c.name;
+  if(ac)startChord(c.notes,state.oct);
+}
+['change'].forEach(e=>{keySel.addEventListener(e,()=>{curKey=null;applyState()});$('mode').addEventListener(e,()=>{curKey=null;applyState()});$('sound').addEventListener(e,()=>{curKey=null;applyState()})});
+$('guideBtn').onclick=()=>$('guide').classList.toggle('show');
+
+/* ---------- klavye yedek ---------- */
+addEventListener('keydown',e=>{
+  if(e.repeat||['SELECT'].includes(document.activeElement.tagName))return;
+  if(e.key>='1'&&e.key<='7'){initAudio();ac.resume();state.deg=+e.key-1;applyState()}
+  if(e.key==='0'){state.deg=-1;applyState()}
+  if(e.key==='q'){state.kind='3';curKey=null;applyState()}
+  if(e.key==='w'){state.kind='7';curKey=null;applyState()}
+  if(e.key==='e'){state.kind='9';curKey=null;applyState()}
+});
+
+/* ---------- parmak sayımı ---------- */
+const d2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function countFingers(lm){
+  const wrist=lm[0];let n=0;
+  [[8,6],[12,10],[16,14],[20,18]].forEach(([tip,pip])=>{if(d2(lm[tip],wrist)>d2(lm[pip],wrist)*1.12)n++});
+  // başparmak: ucu, işaret parmağı kökünden (5) uzaksa açık
+  if(d2(lm[4],lm[17])>d2(lm[3],lm[17])*1.08&&d2(lm[4],lm[5])>d2(lm[2],lm[5])*.9)n++;
+  return n;
+}
+
+/* ---------- el takibi ---------- */
+const video=$('cam'),fx=$('fx'),ctx=fx.getContext('2d');
+let hands=null,running=false,smooth={l:-1,r:-1},hold={l:0,r:0},lastSeen=0;
+
+function resize(){fx.width=innerWidth*devicePixelRatio;fx.height=innerHeight*devicePixelRatio}
+addEventListener('resize',resize);resize();
+
+function mapXY(p){ // object-fit:cover + ayna
+  const vw=video.videoWidth,vh=video.videoHeight,W=fx.width,H=fx.height;
+  const s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2;
+  return [W-(p.x*vw*s+ox),p.y*vh*s+oy];
+}
+
+function onResults(res){
+  const lms=res.multiHandLandmarks||[];
+  ctx.clearRect(0,0,fx.width,fx.height);
+  ctx.fillStyle='rgba(255,255,255,.85)';
+  const list=lms.map(lm=>({lm,x:1-lm[0].x,fingers:countFingers(lm)}));
+  lms.forEach(lm=>lm.forEach(p=>{const [x,y]=mapXY(p);ctx.beginPath();ctx.arc(x,y,4*devicePixelRatio,0,7);ctx.fill()}));
+  list.sort((a,b)=>a.x-b.x);
+  const L=list[0],R=list.length>1?list[1]:null;
+  if(L){
+    lastSeen=performance.now();
+    const f=L.fingers;
+    state.deg=f===0?-1:f-1;
+    state.kind='3';state.oct=false;
+    if(R){
+      const rf=R.fingers;
+      if(rf===2)state.kind='7';
+      else if(rf===3)state.kind='9';
+      else if(rf===4&&L.fingers>=1){state.deg=L.fingers===1?5:6}
+      else if(rf>=5)state.oct=true;
+      state.bright=1-Math.min(1,Math.max(0,R.lm[9].y));
+    }
+    if(filt)filt.frequency.setTargetAtTime(500+state.bright*4500,ac.currentTime,.05);
+    applyState();
+  }else if(performance.now()-lastSeen>500){state.deg=-1;applyState()}
+}
+
+/* ---------- görselleştirme ---------- */
+const meter=$('meter');for(let i=0;i<9;i++){meter.appendChild(document.createElement('i'))}
+function draw(){
+  requestAnimationFrame(draw);
+  if(!analyser){return}
+  const buf=new Uint8Array(analyser.fftSize);analyser.getByteTimeDomainData(buf);
+  // seviye
+  let peak=0;for(const v of buf)peak=Math.max(peak,Math.abs(v-128)/128);
+  const on=Math.round(Math.min(1,peak*3.2)*9);
+  [...meter.children].forEach((el,i)=>el.classList.toggle('on',i>=9-on));
+  // dalga (el noktalarının üstüne ayrı çizim yapmadan, altta ince çizgi)
+  if(video.srcObject)return drawWave(buf);
+  ctx.clearRect(0,0,fx.width,fx.height);drawWave(buf);
+}
+function drawWave(buf){
+  const W=fx.width,H=fx.height,mid=H-8*devicePixelRatio;
+  ctx.save();ctx.globalCompositeOperation='source-over';
+  ctx.strokeStyle='#e0307a';ctx.lineWidth=2.5*devicePixelRatio;ctx.beginPath();
+  const step=Math.floor(buf.length/180);
+  for(let i=0;i<180;i++){const v=(buf[i*step]-128)/128;const x=i/179*W,y=mid-Math.abs(v)*0+v*60*devicePixelRatio-30*devicePixelRatio;i?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+  ctx.stroke();ctx.restore();
+}
+
+/* ---------- başlat ---------- */
+async function startCamera(){
+  initAudio();await ac.resume();
+  if(typeof Hands==='undefined')throw new Error('El takibi kütüphanesi yüklenemedi. İnternet bağlantını kontrol et.');
+  const stream=await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720,facingMode:'user'},audio:false});
+  video.srcObject=stream;await video.play();
+  hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${f}`});
+  hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:.6,minTrackingConfidence:.5});
+  hands.onResults(onResults);
+  running=true;
+  (async function loop(){
+    if(!running)return;
+    if(video.readyState>=2){try{await hands.send({image:video})}catch(e){console.error(e)}}
+    requestAnimationFrame(loop);
+  })();
+}
+$('go').onclick=async()=>{
+  $('msg').textContent='';
+  try{await startCamera();$('start').style.display='none'}
+  catch(e){
+    $('msg').textContent=e.name==='NotAllowedError'?'Kamera izni verilmedi. Adres çubuğundaki kamera simgesinden izin ver.':(e.message||'Kamera açılamadı.');
+  }
+};
+$('noCam').onclick=()=>{initAudio();ac.resume();$('start').style.display='none'};
+draw();
+</script>
+</body>
+</html>
